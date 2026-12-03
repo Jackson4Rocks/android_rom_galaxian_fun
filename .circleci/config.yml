@@ -1,46 +1,101 @@
 version: 2.1
 
 jobs:
-  lunaris-placeholder:
+  capacity-probe-xlarge:
+    docker:
+      - image: cimg/base:stable
+    resource_class: xlarge
+    steps:
+      - run:
+          name: Measure xlarge resource allocation
+          command: |
+            set -eu
+            echo "===== X86 XLARGE RESOURCE PROBE ====="
+            uname -m
+            printf "Online logical CPUs: "
+            getconf _NPROCESSORS_ONLN
+            printf "CPU quota: "
+            cat /sys/fs/cgroup/cpu.max 2>/dev/null || true
+            echo "Memory:"
+            awk '/MemTotal:|MemAvailable:/ {print}' /proc/meminfo
+            printf "Cgroup memory limit: "
+            cat /sys/fs/cgroup/memory.max 2>/dev/null || true
+            echo "Disk:"
+            df -hT /
+
+  lunaris-manifest-preflight:
     docker:
       - image: cimg/base:stable
     steps:
       - checkout
       - run:
-          name: Inspect CircleCI runner resources
+          name: Check Android host tools
           command: |
             set -eu
+            for tool in git curl python3 tar gzip make gcc g++ zip unzip bc bison flex rsync zstd; do
+              if command -v "$tool" >/dev/null 2>&1; then
+                printf "OK      %s: %s\n" "$tool" "$(command -v "$tool")"
+              else
+                printf "MISSING %s\n" "$tool"
+              fi
+            done
 
-            echo "===== SYSTEM ====="
-            uname -a
-            echo
-            echo "===== CPU ====="
-            printf "Online logical CPUs: "
-            getconf _NPROCESSORS_ONLN
-            if [ -r /sys/fs/cgroup/cpu.max ]; then
-              printf "Cgroup CPU quota (quota period): "
-              cat /sys/fs/cgroup/cpu.max
+            if git lfs version >/dev/null 2>&1; then
+              echo "OK      git-lfs: $(git lfs version)"
+            else
+              echo "MISSING git-lfs (manifest init will run without --git-lfs)"
             fi
-            echo
-            echo "===== MEMORY ====="
-            awk '/MemTotal:|MemAvailable:/ {print}' /proc/meminfo
-            if [ -r /sys/fs/cgroup/memory.max ]; then
-              printf "Cgroup memory limit (bytes): "
-              cat /sys/fs/cgroup/memory.max
-            elif [ -r /sys/fs/cgroup/memory/memory.limit_in_bytes ]; then
-              printf "Cgroup memory limit (bytes): "
-              cat /sys/fs/cgroup/memory/memory.limit_in_bytes
+
+      - run:
+          name: Install repo launcher without apt
+          command: |
+            set -eu
+            mkdir -p "$HOME/bin"
+            curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
+            chmod 0755 "$HOME/bin/repo"
+            export PATH="$HOME/bin:$PATH"
+            repo version
+
+      - run:
+          name: Initialize Lunaris 16.2 manifest
+          command: |
+            set -eu
+            export PATH="$HOME/bin:$PATH"
+            mkdir -p "$HOME/lunaris-source"
+            cd "$HOME/lunaris-source"
+
+            if git lfs version >/dev/null 2>&1; then
+              repo init -u https://github.com/Lunaris-AOSP/android -b 16.2 --git-lfs
+            else
+              repo init -u https://github.com/Lunaris-AOSP/android -b 16.2
             fi
-            echo
-            echo "===== DISK ====="
+
+            echo "===== MANIFEST PROJECT COUNT ====="
+            repo list | tee "$HOME/lunaris-projects.txt"
+            project_count="$(wc -l < "$HOME/lunaris-projects.txt" | tr -d ' ')"
+            echo "Manifest projects: $project_count"
+
+            if ! grep -Fq "build/blueprint" "$HOME/lunaris-projects.txt"; then
+              echo "Expected preflight project build/blueprint is not in the manifest."
+              exit 1
+            fi
+
+      - run:
+          name: Sync one small manifest project only
+          command: |
+            set -eu
+            export PATH="$HOME/bin:$PATH"
+            cd "$HOME/lunaris-source"
+
+            repo sync -c -j2 --no-clone-bundle --no-tags build/blueprint
+
+            echo "===== SYNCED PROJECT ====="
+            git -C build/blueprint log -1 --oneline
+            du -sh .repo build/blueprint
             df -hT /
-            df -hT "$PWD"
-            echo
-            echo "===== PIPELINE ====="
-            echo "LunarisAOSP Galaxian"
-            echo "CircleCI resource probe completed."
 
 workflows:
-  main:
+  preflight:
     jobs:
-      - lunaris-placeholder
+      - capacity-probe-xlarge
+      - lunaris-manifest-preflight
