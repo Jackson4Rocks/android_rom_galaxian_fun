@@ -183,174 +183,36 @@ jobs:
           name: Integrate NTCamera, NTGallery and Lunaris maintainer
           command: |
             set -eu
-            cd "$HOME/lunaris-source"
+            cd "$CIRCLE_WORKING_DIRECTORY"
+            python3 integrate-galaxian.py "$HOME/lunaris-source"
 
-            python3 - <<'PY'
-            from pathlib import Path
-            import os
-            import re
-
-            root = Path.home() / "lunaris-source"
-            device = root / "device/nothing/Galaxian"
-            device_mk = device / "device.mk"
-            board_config = device / "BoardConfig.mk"
-            product_prop = device / "product.prop"
-            extract_files = device / "extract-files.py"
-
-            # Dolby is deliberately not part of this build.
-            text = device_mk.read_text()
-            text = text.replace(
-                "# Dolby\n$(call inherit-product, vendor/sony/dolby/setup.mk)\n",
-                ""
-            )
-            if "vendor/sony/dolby/setup.mk" in text:
-                raise SystemExit("Dolby include remains in device.mk")
-            # The NTCamera project provides the updated nt-fwk module and product glue.
-            ntcamera_include = "$(call inherit-product-if-exists, packages/apps/NTCamera/NTCamera.mk)"
-            if ntcamera_include not in text:
-                text = text.rstrip() + "\n\n# Nothing Camera port\n" + ntcamera_include + "\n"
-            # NTCamera.mk supplies an identical APU permission XML; remove the old
-            # device-tree copy rule to avoid two sources targeting the same output.
-            text = re.sub(
-                r"\nPRODUCT_COPY_FILES \+= \\\n"
-                r"    \$\(DEVICE_PATH\)/configs/permissions/mediatek-apu-gid\.xml:"
-                r"\$\(TARGET_COPY_OUT_SYSTEM\)/etc/permissions/mediatek-apu-gid\.xml\n",
-                "\n",
-                text,
-                count=1
-            )
-            if "$(DEVICE_PATH)/configs/permissions/mediatek-apu-gid.xml" in text:
-                raise SystemExit("Legacy APU permission copy rule remains; it would duplicate NTCamera.mk")
-            device_mk.write_text(text)
-
-            # NTCamera policy and VINTF fragments must be included after the
-            # MediaTek sepolicy include, preserving the device tree's policy order.
-            board = board_config.read_text()
-            board_anchor = "BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/vendor-post\n"
-            board_additions = (
-                board_anchor
-                + "\n# Nothing Camera port\n"
-                + "BOARD_VENDOR_SEPOLICY_DIRS += packages/apps/NTCamera/sepolicy/vendor\n"
-                + "BOARD_VENDOR_SEPOLICY_DIRS += packages/apps/NTCamera/sepolicy/vendor-post\n"
-                + "DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE += packages/apps/NTCamera/vintf/framework_compatibility_matrix.xml\n"
-            )
-            if "packages/apps/NTCamera/sepolicy/vendor" not in board:
-                if board_anchor not in board:
-                    raise SystemExit("Could not locate BoardConfig sepolicy insertion point")
-                board = board.replace(board_anchor, board_additions, 1)
-            board_config.write_text(board)
-
-            # The two trees currently define the same nt-fwk.Galaxian Soong module.
-            # Keep the NTCamera-owned copy and disable the legacy duplicate definition.
-            old_ntfwk_bp = device / "nt-fwk/Android.bp"
-            new_ntfwk_bp = root / "packages/apps/NTCamera/nt-fwk/Android.bp"
-            if not new_ntfwk_bp.is_file():
-                raise SystemExit("NTCamera nt-fwk Android.bp is missing")
-            if old_ntfwk_bp.is_file():
-                old_ntfwk_bp.rename(old_ntfwk_bp.with_name("Android.bp.disabled"))
-            if old_ntfwk_bp.exists():
-                raise SystemExit("Legacy duplicate nt-fwk Android.bp was not disabled")
-
-            # MtkApuPermission is also byte-for-byte duplicated in the old tree.
-            # Keep the NTCamera-owned module definition to avoid a duplicate Soong name.
-            old_apu_bp = device / "MtkApuPermission/Android.bp"
-            new_apu_bp = root / "packages/apps/NTCamera/MtkApuPermission/Android.bp"
-            if not new_apu_bp.is_file():
-                raise SystemExit("NTCamera MtkApuPermission Android.bp is missing")
-            if old_apu_bp.is_file():
-                old_apu_bp.rename(old_apu_bp.with_name("Android.bp.disabled"))
-            if old_apu_bp.exists():
-                raise SystemExit("Legacy duplicate MtkApuPermission Android.bp was not disabled")
-
-            # Add the requested Lunaris maintainer product property.
-            prop_line = "ro.lunaris.maintainer=Jackson4Rocks"
-            props = product_prop.read_text()
-            props = "\n".join(line for line in props.splitlines() if not line.startswith("ro.lunaris.maintainer="))
-            product_prop.write_text(props.rstrip() + "\n" + prop_line + "\n")
-
-            # Point the Gallery blob fixup at the dedicated NTGallery prebuilt repo.
-            extract = extract_files.read_text()
-            old_gallery = "blob-patches/ntgallery/NTGallery.apk"
-            new_gallery = "../../../packages/apps/NTGallery/NTGallery.apk"
-            if old_gallery not in extract and new_gallery not in extract:
-                raise SystemExit("Could not locate NTGallery prebuilt path in extract-files.py")
-            extract = extract.replace(old_gallery, new_gallery)
-
-            # Import the NTCamera vendor-blob zoom fixup and use the package-owned
-            # patch set instead of the older three-patch copy in the device tree.
-            if "from ntcam_extract import ntcam_max_digital_zoom" not in extract:
-                import_anchor = "import shutil\n"
-                if import_anchor not in extract:
-                    raise SystemExit("Could not locate import section in extract-files.py")
-                helper_import = (
-                    "import shutil\n"
-                    "import sys\n\n"
-                    "ntcamera_helper_dir = os.path.abspath(os.path.join(\n"
-                    "    os.path.dirname(__file__), '../../../packages/apps/NTCamera'\n"
-                    "))\n"
-                    "sys.path.insert(0, ntcamera_helper_dir)\n"
-                    "from ntcam_extract import ntcam_max_digital_zoom\n"
-                )
-                extract = extract.replace(import_anchor, helper_import, 1)
-
-            extract = extract.replace(
-                ".apktool_patch('blob-patches/ntcam-patches')",
-                ".apktool_patch('../../../packages/apps/NTCamera/patches')"
-            )
-            fixup_anchor = "    'system_ext/priv-app/NTCamera/NTCamera.apk': blob_fixup()\n"
-            zoom_fixup = (
-                "    'vendor/lib64/mt6878/libmtkcam_metastore.so': blob_fixup()\n"
-                "        .call(ntcam_max_digital_zoom),\n"
-            )
-            if zoom_fixup.strip() not in extract:
-                if fixup_anchor not in extract:
-                    raise SystemExit("Could not locate NTCamera blob fixup insertion point")
-                extract = extract.replace(fixup_anchor, zoom_fixup + fixup_anchor, 1)
-
-            extract_files.write_text(extract)
-
-            # Fail closed if the requested integration was not applied.
-            checks = {
-                "Dolby include removed": "vendor/sony/dolby/setup.mk" not in device_mk.read_text(),
-                "NTCamera product include": ntcamera_include in device_mk.read_text(),
-                "NTCamera vendor sepolicy": "packages/apps/NTCamera/sepolicy/vendor" in board_config.read_text(),
-                "NTCamera VINTF": "packages/apps/NTCamera/vintf/framework_compatibility_matrix.xml" in board_config.read_text(),
-                "Lunaris maintainer property": prop_line in product_prop.read_text().splitlines(),
-                "NTGallery external prebuilt": new_gallery in extract_files.read_text(),
-                "NTCamera helper imported": "from ntcam_extract import ntcam_max_digital_zoom" in extract_files.read_text(),
-                "NTCamera package patch path": ".apktool_patch('../../../packages/apps/NTCamera/patches')" in extract_files.read_text(),
-            }
-            for name, passed in checks.items():
-                print(("OK   " if passed else "FAIL ") + name)
-            if not all(checks.values()):
-                raise SystemExit("One or more Galaxian integrations were not applied")
-
-            # Syntax-check the modified extraction script without running extraction.
-            import py_compile
-            py_compile.compile(str(extract_files), doraise=True)
-            print("OK   extract-files.py syntax")
-            PY
-
-            echo "===== VENDOR LFS OBJECT CHECK ====="
-            cd vendor/nothing/Galaxian
+      - run:
+          name: Verify vendor Git LFS objects
+          command: |
+            set -eu
+            cd "$HOME/lunaris-source/vendor/nothing/Galaxian"
             lfs_listing="$(git lfs ls-files)"
             printf '%s\\n' "$lfs_listing"
             if printf '%s\\n' "$lfs_listing" | grep -q ' - '; then
-              echo "One or more Git LFS objects are still missing."
+              echo "One or more Git LFS objects are missing."
               exit 1
             fi
             while IFS= read -r path; do
+              [ -n "$path" ] || continue
               if [ -f "$path" ] && grep -q '^version https://git-lfs.github.com/spec/v1' "$path"; then
-                echo "Git LFS pointer was not hydrated: $path"
+                echo "Unhydrated Git LFS pointer: $path"
                 exit 1
               fi
-            done < <(git lfs ls-files -n)
+            done <<< "$(git lfs ls-files -n)"
 
+      - run:
+          name: Report synced source sizes
+          command: |
+            set -eu
             cd "$HOME/lunaris-source"
-            echo "===== SYNCED PROJECT SIZES ====="
-            du -sh .repo build/blueprint device/nothing/Galaxian \
-              device/nothing/Galaxian-kernel vendor/nothing/Galaxian \
-              device/mediatek/sepolicy_vndr hardware/mediatek \
+            du -sh .repo build/blueprint device/nothing/Galaxian \\
+              device/nothing/Galaxian-kernel vendor/nothing/Galaxian \\
+              device/mediatek/sepolicy_vndr hardware/mediatek \\
               packages/apps/NTCamera packages/apps/NTGallery
             echo "===== REMAINING DISK ====="
             df -hT /
