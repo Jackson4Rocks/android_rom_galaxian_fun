@@ -98,7 +98,7 @@ def main() -> None:
         product_make = replace_once(
             product_make,
             product_anchor,
-            product_anchor + "\\n\\n# Include Google Mobile Services\\n" + gms_line,
+            product_anchor + "\n\n# Include Google Mobile Services\n" + gms_line,
             "Galaxian product model/GMS insertion point",
         )
     product_mk.write_text(product_make)
