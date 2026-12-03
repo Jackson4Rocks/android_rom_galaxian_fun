@@ -138,8 +138,6 @@ jobs:
               device/mediatek/sepolicy_vndr \
               hardware/mediatek \
               packages/apps/NTCamera \
-              packages/apps/NTGallery \
-              packages/apps/NTCamera \
               packages/apps/NTGallery; do
               if grep -Fxq "$project_path" "$HOME/lunaris-projects.txt"; then
                 echo "OK $project_path"
@@ -162,7 +160,9 @@ jobs:
               device/nothing/Galaxian-kernel \
               vendor/nothing/Galaxian \
               device/mediatek/sepolicy_vndr \
-              hardware/mediatek
+              hardware/mediatek \
+              packages/apps/NTCamera \
+              packages/apps/NTGallery
 
             echo "===== CHECK DEVICE PRODUCT FILES ====="
             test -f device/nothing/Galaxian/BoardConfig.mk
@@ -174,8 +174,8 @@ jobs:
             test -f packages/apps/NTCamera/NTCamera.mk
             test -f packages/apps/NTCamera/ntcam_extract.py
             test -f packages/apps/NTCamera/nt-fwk/Android.bp
-            test -f packages/apps/NTCamera/sepolicy/vendor
-            test -f packages/apps/NTCamera/sepolicy/vendor-post
+            test -d packages/apps/NTCamera/sepolicy/vendor
+            test -d packages/apps/NTCamera/sepolicy/vendor-post
             test -f packages/apps/NTCamera/vintf/framework_compatibility_matrix.xml
             test -s packages/apps/NTGallery/NTGallery.apk
 
