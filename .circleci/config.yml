@@ -71,17 +71,26 @@ jobs:
             cd "$HOME/lunaris-source"
 
             if git lfs version >/dev/null 2>&1; then
-              repo init -u https://github.com/Lunaris-AOSP/android -b 16.2 --git-lfs
+              repo init -u https://github.com/Lunaris-AOSP/android -b 16.2 -g all --git-lfs
             else
-              repo init -u https://github.com/Lunaris-AOSP/android -b 16.2
+              repo init -u https://github.com/Lunaris-AOSP/android -b 16.2 -g all
             fi
 
             echo "===== MANIFEST PROJECT COUNT ====="
-            repo list | tee "$HOME/lunaris-projects.txt"
-            project_count="$(wc -l < "$HOME/lunaris-projects.txt" | tr -d ' ')"
+            # --all includes manifest projects not yet checked out; --groups all
+            # includes projects assigned to non-default manifest groups.
+            repo list --all --groups all -p | tee "$HOME/lunaris-projects.txt"
+            project_count="$(grep -c . "$HOME/lunaris-projects.txt" || true)"
             echo "Manifest projects: $project_count"
 
-            if ! grep -Fq "build/blueprint" "$HOME/lunaris-projects.txt"; then
+            if [ "$project_count" -eq 0 ]; then
+              echo "No manifest projects were enumerated; inspect .repo/manifest.xml."
+              ls -la .repo/manifests
+              sed -n '1,100p' .repo/manifest.xml
+              exit 1
+            fi
+
+            if ! grep -Fxq "build/blueprint" "$HOME/lunaris-projects.txt"; then
               echo "Expected preflight project build/blueprint is not in the manifest."
               exit 1
             fi
