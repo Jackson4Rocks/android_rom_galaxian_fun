@@ -248,6 +248,19 @@ jobs:
                 raise SystemExit("NTCamera nt-fwk Android.bp is missing")
             if old_ntfwk_bp.is_file():
                 old_ntfwk_bp.rename(old_ntfwk_bp.with_name("Android.bp.disabled"))
+            if old_ntfwk_bp.exists():
+                raise SystemExit("Legacy duplicate nt-fwk Android.bp was not disabled")
+
+            # MtkApuPermission is also byte-for-byte duplicated in the old tree.
+            # Keep the NTCamera-owned module definition to avoid a duplicate Soong name.
+            old_apu_bp = device / "MtkApuPermission/Android.bp"
+            new_apu_bp = root / "packages/apps/NTCamera/MtkApuPermission/Android.bp"
+            if not new_apu_bp.is_file():
+                raise SystemExit("NTCamera MtkApuPermission Android.bp is missing")
+            if old_apu_bp.is_file():
+                old_apu_bp.rename(old_apu_bp.with_name("Android.bp.disabled"))
+            if old_apu_bp.exists():
+                raise SystemExit("Legacy duplicate MtkApuPermission Android.bp was not disabled")
 
             # Add the requested Lunaris maintainer product property.
             prop_line = "ro.lunaris.maintainer=Jackson4Rocks"
