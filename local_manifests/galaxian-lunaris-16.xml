@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <remote name="n3al"
+          fetch="https://github.com/Nothing-Phone-3a-Lite"
+          revision="main" />
+
+  <!-- Android 16 / Lunaris 16.2 Galaxian device tree. -->
+  <project path="device/nothing/Galaxian"
+           name="device_nothing_Galaxian"
+           remote="n3al"
+           revision="lineage-23.2" />
+
+  <!-- Prebuilt kernel image, DTB, DTBO, UAPI headers and modules. -->
+  <project path="device/nothing/Galaxian-kernel"
+           name="device_nothing_Galaxian-kernel"
+           remote="n3al"
+           revision="lineage-23.2" />
+
+  <!-- Proprietary device blobs. -->
+  <project path="vendor/nothing/Galaxian"
+           name="proprietary_vendor_nothing_Galaxian"
+           remote="n3al"
+           revision="lineage-23.2" />
+
+  <!-- MediaTek device SELinux policy. -->
+  <project path="device/mediatek/sepolicy_vndr"
+           name="device_mediatek_sepolicy_vndr"
+           remote="n3al"
+           revision="lineage-23.2" />
+
+  <!-- MediaTek hardware integration. -->
+  <project path="hardware/mediatek"
+           name="hardware_mediatek"
+           remote="n3al"
+           revision="lineage-23.2" />
+
+  <!-- Dolby stack compatible with Android 16. -->
+  <project path="hardware/dolby"
+           name="hardware_dolby"
+           remote="n3al"
+           revision="16" />
+
+  <!-- Galaxian-specific AOSP patches; review/apply separately after sync. -->
+  <project path="patches"
+           name="patches"
+           remote="n3al"
+           revision="master" />
+</manifest>
