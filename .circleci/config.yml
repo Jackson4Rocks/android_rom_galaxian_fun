@@ -224,10 +224,7 @@ jobs:
           command: |
             set -eu
             cd "$HOME/lunaris-source"
-            du -sh .repo build/blueprint device/nothing/Galaxian \\
-              device/nothing/Galaxian-kernel vendor/nothing/Galaxian \\
-              device/mediatek/sepolicy_vndr hardware/mediatek \\
-              packages/apps/NTCamera packages/apps/NTGallery
+            du -sh .repo build/blueprint device/nothing/Galaxian device/nothing/Galaxian-kernel vendor/nothing/Galaxian device/mediatek/sepolicy_vndr hardware/mediatek packages/apps/NTCamera packages/apps/NTGallery
             echo "===== REMAINING DISK ====="
             df -hT /
 
