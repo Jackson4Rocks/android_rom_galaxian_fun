@@ -121,6 +121,8 @@ def main() -> int:
             "PRODUCT_DEVICE := Galaxian" in product_text,
         "maintainer property is exact":
             "ro.lunaris.maintainer=Jackson4Rocks" in prop_text,
+        "GMS is enabled":
+            "WITH_GMS := true" in product_text.splitlines(),
     }
     for label, ok in static_checks.items():
         print(f"{'OK' if ok else 'FAIL'}: {label}")
