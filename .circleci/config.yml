@@ -197,13 +197,13 @@ jobs:
               echo "One or more Git LFS objects are missing."
               exit 1
             fi
-            while IFS= read -r path; do
+            git lfs ls-files -n | while IFS= read -r path; do
               [ -n "$path" ] || continue
               if [ -f "$path" ] && grep -q '^version https://git-lfs.github.com/spec/v1' "$path"; then
                 echo "Unhydrated Git LFS pointer: $path"
                 exit 1
               fi
-            done <<< "$(git lfs ls-files -n)"
+            done
 
       - run:
           name: Report synced source sizes
