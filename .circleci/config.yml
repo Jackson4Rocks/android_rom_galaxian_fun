@@ -56,6 +56,32 @@ jobs:
             repo version
 
       - run:
+          name: Install Git LFS without apt
+          command: |
+            set -eu
+            mkdir -p "$HOME/bin"
+
+            if ! git lfs version >/dev/null 2>&1; then
+              version="3.8.1"
+              archive="$HOME/git-lfs-linux-amd64-v${version}.tar.gz"
+              extract_dir="$HOME/git-lfs-extract"
+              url="https://github.com/git-lfs/git-lfs/releases/download/v${version}/git-lfs-linux-amd64-v${version}.tar.gz"
+
+              curl -fsSL --retry 3 "$url" -o "$archive"
+              echo "e72cf723a4a660438862282e8aecf3885fc8123e88bfcad534cf6b941a354b75  $archive" | sha256sum -c -
+
+              mkdir -p "$extract_dir"
+              tar -xzf "$archive" -C "$extract_dir"
+              binary="$(find "$extract_dir" -type f -name git-lfs -perm -u+x -print -quit)"
+              test -n "$binary"
+              install -m 0755 "$binary" "$HOME/bin/git-lfs"
+            fi
+
+            export PATH="$HOME/bin:$PATH"
+            git lfs version
+            git lfs install --skip-repo
+
+      - run:
           name: Configure Git author identity
           command: |
             git config --global user.name "Jackson4Rocks"
@@ -70,11 +96,14 @@ jobs:
             mkdir -p "$HOME/lunaris-source"
             cd "$HOME/lunaris-source"
 
-            if git lfs version >/dev/null 2>&1; then
-              repo init -u https://github.com/Lunaris-AOSP/android -b 16.2 -g all --git-lfs
-            else
-              repo init -u https://github.com/Lunaris-AOSP/android -b 16.2 -g all
-            fi
+            repo init -u https://github.com/Lunaris-AOSP/android -b 16.2 -g all --git-lfs
+
+            echo "===== ADD GALAXIAN LOCAL MANIFEST ====="
+            mkdir -p .repo/local_manifests
+            manifest_source="$CIRCLE_WORKING_DIRECTORY/local_manifests/galaxian-lunaris-16.xml"
+            test -f "$manifest_source"
+            cp "$manifest_source" .repo/local_manifests/galaxian-lunaris-16.xml
+            echo "Loaded $manifest_source"
 
             echo "===== MANIFEST PROJECT COUNT ====="
             # --all includes manifest projects not yet checked out; --groups all
@@ -96,17 +125,71 @@ jobs:
             fi
 
       - run:
-          name: Sync one manifest project only
+          name: Validate Galaxian manifest entries
+          command: |
+            set -eu
+            cd "$HOME/lunaris-source"
+
+            for project_path in \
+              build/blueprint \
+              device/nothing/Galaxian \
+              device/nothing/Galaxian-kernel \
+              vendor/nothing/Galaxian \
+              device/mediatek/sepolicy_vndr \
+              hardware/mediatek \
+              hardware/dolby \
+              patches; do
+              if grep -Fxq "$project_path" "$HOME/lunaris-projects.txt"; then
+                echo "OK $project_path"
+              else
+                echo "MISSING manifest path: $project_path"
+                exit 1
+              fi
+            done
+
+      - run:
+          name: Sync Lunaris and Galaxian source projects
           command: |
             set -eu
             export PATH="$HOME/bin:$PATH"
             cd "$HOME/lunaris-source"
 
-            repo sync -c -j2 --no-clone-bundle --no-tags build/blueprint
+            repo sync -c -j2 --no-clone-bundle --no-tags \
+              build/blueprint \
+              device/nothing/Galaxian \
+              device/nothing/Galaxian-kernel \
+              vendor/nothing/Galaxian \
+              device/mediatek/sepolicy_vndr \
+              hardware/mediatek \
+              hardware/dolby \
+              patches
 
-            echo "===== SYNCED PROJECT ====="
-            git -C build/blueprint log -1 --oneline
-            du -sh .repo build/blueprint
+            echo "===== CHECK DEVICE PRODUCT FILES ====="
+            test -f device/nothing/Galaxian/BoardConfig.mk
+            test -f device/nothing/Galaxian/lineage_Galaxian.mk
+            test -f device/nothing/Galaxian-kernel/Image.lz4
+            test -f vendor/nothing/Galaxian/BoardConfigVendor.mk
+            test -f device/mediatek/sepolicy_vndr/SEPolicy.mk
+            test -f hardware/mediatek/frameworks/mediatek-frameworks.mk
+            test -f hardware/dolby/dolby.mk
+            test -f patches/apply.py
+
+            echo "===== VENDOR LFS OBJECT CHECK ====="
+            cd vendor/nothing/Galaxian
+            git lfs ls-files
+            while IFS= read -r path; do
+              if [ -f "$path" ] && grep -q '^version https://git-lfs.github.com/spec/v1' "$path"; then
+                echo "Git LFS pointer was not hydrated: $path"
+                exit 1
+              fi
+            done < <(git lfs ls-files -n)
+
+            cd "$HOME/lunaris-source"
+            echo "===== SYNCED PROJECT SIZES ====="
+            du -sh .repo build/blueprint device/nothing/Galaxian \
+              device/nothing/Galaxian-kernel vendor/nothing/Galaxian \
+              device/mediatek/sepolicy_vndr hardware/mediatek hardware/dolby patches
+            echo "===== REMAINING DISK ====="
             df -hT /
 
 workflows:
