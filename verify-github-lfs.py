@@ -36,11 +36,13 @@ def first_pointer() -> tuple[str, int]:
         pointer = run(["git", "show", "HEAD:" + path])
         fields = {}
         for line in pointer.splitlines():
-            parts = line.split(" ", 2)
-            if len(parts) == 3 and parts[0] == "oid":
-                fields["oid"] = parts[2]
-            elif len(parts) == 2 and parts[0] == "size":
-                fields["size"] = parts[1]
+            key, separator, value = line.partition(" ")
+            if not separator:
+                continue
+            if key == "oid":
+                fields["oid"] = value.strip()
+            elif key == "size":
+                fields["size"] = value.strip()
         if fields.get("oid", "").startswith("sha256:") and fields.get("size", "").isdigit():
             return fields["oid"].split(":", 1)[1], int(fields["size"])
     fail("could not locate a committed SHA-256 LFS pointer")
