@@ -199,6 +199,12 @@ jobs:
             auth_json="$(ssh -o BatchMode=yes git@github.com git-lfs-authenticate Nothing-Phone-3a-Lite/proprietary_vendor_nothing_Galaxian.git download)"
             printf '%s' "$auth_json" | python3 -c 'import json,sys; d=json.load(sys.stdin); h=d.get("header",{}); ok=any(k.lower()=="authorization" and bool(v) for k,v in h.items()); print("OK: GitHub issued temporary LFS authorization (token hidden)." if ok else "ERROR: GitHub did not issue an LFS Authorization header."); sys.exit(0 if ok else 1)'
 
+            echo "===== EFFECTIVE GIT LFS ENDPOINT ====="
+            git lfs env | grep '^Endpoint' || true
+
+            echo "===== DIRECT GITHUB LFS AUTH TEST ====="
+            python3 "$CIRCLE_WORKING_DIRECTORY/verify-github-lfs.py"
+
             echo "===== DOWNLOAD VENDOR LFS OBJECTS ====="
             git lfs pull "$remote_name"
             cd "$HOME/lunaris-source"
