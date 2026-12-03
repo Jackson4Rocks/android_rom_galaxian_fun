@@ -171,11 +171,19 @@ jobs:
             echo "===== HYDRATE VENDOR GIT LFS OBJECTS ====="
             cd vendor/nothing/Galaxian
 
-            # CircleCI's checkout deploy key is scoped to the ROM repository.
-            # Use the project's configured GitHub User Key for the vendor LFS
-            # endpoint via SSH authentication.
-            git remote set-url origin git@github.com:Nothing-Phone-3a-Lite/proprietary_vendor_nothing_Galaxian.git
-            git lfs pull
+            # repo names this Git remote after the manifest remote (n3al),
+            # not necessarily "origin". Discover the configured name first.
+            remote_name="$(git remote | sed -n '1p')"
+            if [ -z "$remote_name" ]; then
+              echo "No Git remote found in vendor project:"
+              git config --local --get-regexp '^remote\\.' || true
+              exit 1
+            fi
+            echo "Using Git remote: $remote_name"
+
+            # Use CircleCI's configured GitHub User Key for LFS over SSH.
+            git remote set-url "$remote_name" git@github.com:Nothing-Phone-3a-Lite/proprietary_vendor_nothing_Galaxian.git
+            git lfs pull "$remote_name"
             cd "$HOME/lunaris-source"
 
             echo "===== CHECK DEVICE PRODUCT FILES ====="
