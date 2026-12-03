@@ -4,7 +4,7 @@ jobs:
   lunaris-placeholder:
     docker:
       - image: cimg/base:stable
-      - resource_class: 2xlarge+
+    resource_class: 2xlarge+
     steps:
       - checkout
       - run:
