@@ -135,6 +135,7 @@ jobs:
               device/nothing/Galaxian \
               device/nothing/Galaxian-kernel \
               vendor/nothing/Galaxian \
+              vendor/lineage \
               device/mediatek/sepolicy_vndr \
               hardware/mediatek \
               packages/apps/NTCamera \
@@ -162,6 +163,7 @@ jobs:
               device/nothing/Galaxian \
               device/nothing/Galaxian-kernel \
               vendor/nothing/Galaxian \
+              vendor/lineage \
               device/mediatek/sepolicy_vndr \
               hardware/mediatek \
               packages/apps/NTCamera \
@@ -183,6 +185,9 @@ jobs:
             test -f device/nothing/Galaxian/lineage_Galaxian.mk
             test -f device/nothing/Galaxian-kernel/Image.lz4
             test -f vendor/nothing/Galaxian/BoardConfigVendor.mk
+            test -f vendor/lineage/config/common_full_phone.mk
+            test -f vendor/lineage/config/common_mobile_full.mk
+            test -f vendor/lineage/config/telephony.mk
             test -f device/mediatek/sepolicy_vndr/SEPolicy.mk
             test -f hardware/mediatek/frameworks/mediatek-frameworks.mk
             test -f packages/apps/NTCamera/NTCamera.mk
@@ -199,6 +204,13 @@ jobs:
             set -eu
             cd "$CIRCLE_WORKING_DIRECTORY"
             python3 integrate-galaxian.py "$HOME/lunaris-source"
+
+      - run:
+          name: Validate Lunaris build target and runner capacity
+          command: |
+            set -eu
+            export PATH="$HOME/bin:$PATH"
+            python3 "$CIRCLE_WORKING_DIRECTORY/validate-lunaris-build.py" "$HOME/lunaris-source"
 
       - run:
           name: Verify vendor Git LFS objects
@@ -224,7 +236,7 @@ jobs:
           command: |
             set -eu
             cd "$HOME/lunaris-source"
-            du -sh .repo build/blueprint device/nothing/Galaxian device/nothing/Galaxian-kernel vendor/nothing/Galaxian device/mediatek/sepolicy_vndr hardware/mediatek packages/apps/NTCamera packages/apps/NTGallery
+            du -sh .repo build/blueprint device/nothing/Galaxian device/nothing/Galaxian-kernel vendor/nothing/Galaxian vendor/lineage device/mediatek/sepolicy_vndr hardware/mediatek packages/apps/NTCamera packages/apps/NTGallery
             echo "===== REMAINING DISK ====="
             df -hT /
 
