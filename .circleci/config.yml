@@ -194,6 +194,7 @@ jobs:
               exit 1
             fi
             echo "OK: GitHub accepted the configured SSH identity."
+            printf '%s\\n' "$ssh_text" | sed -n 's/.*Hi \\([^!]*\\)!.*/GitHub SSH identity: \\1/p' || true
 
             echo "===== VERIFY GITHUB LFS AUTH HANDSHAKE ====="
             auth_json="$(ssh -o BatchMode=yes git@github.com git-lfs-authenticate Nothing-Phone-3a-Lite/proprietary_vendor_nothing_Galaxian.git download)"
@@ -203,10 +204,18 @@ jobs:
             git lfs env | grep '^Endpoint' || true
 
             echo "===== DIRECT GITHUB LFS AUTH TEST ====="
-            python3 "$CIRCLE_WORKING_DIRECTORY/verify-github-lfs.py"
+            lfs_test_log="$HOME/lfs-auth-test.log"
+            python3 "$CIRCLE_WORKING_DIRECTORY/verify-github-lfs.py" | tee "$lfs_test_log"
 
             echo "===== DOWNLOAD VENDOR LFS OBJECTS ====="
-            git lfs pull "$remote_name"
+            if grep -q "ANONYMOUS_BATCH_OK" "$lfs_test_log"; then
+              echo "Using a clean unauthenticated HTTPS request for public LFS objects."
+              git remote set-url "$remote_name" https://github.com/Nothing-Phone-3a-Lite/proprietary_vendor_nothing_Galaxian.git
+              git -c credential.helper= -c http.extraheader= lfs pull "$remote_name"
+            else
+              echo "Using SSH-negotiated LFS authentication."
+              git lfs pull "$remote_name"
+            fi
             cd "$HOME/lunaris-source"
 
             echo "===== CHECK DEVICE PRODUCT FILES ====="
