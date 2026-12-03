@@ -219,6 +219,8 @@ jobs:
                 text,
                 count=1
             )
+            if "$(DEVICE_PATH)/configs/permissions/mediatek-apu-gid.xml" in text:
+                raise SystemExit("Legacy APU permission copy rule remains; it would duplicate NTCamera.mk")
             device_mk.write_text(text)
 
             # NTCamera policy and VINTF fragments must be included after the
