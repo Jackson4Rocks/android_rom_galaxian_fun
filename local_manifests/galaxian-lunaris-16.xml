@@ -29,4 +29,16 @@
            name="hardware_mediatek"
            remote="n3al"
            revision="lineage-23.2" />
+
+  <!-- Nothing Camera source: product glue, framework shims, policy and patches. -->
+  <project path="packages/apps/NTCamera"
+           name="packages_apps_NTCamera"
+           remote="n3al"
+           revision="main" />
+
+  <!-- Merged Nothing Gallery prebuilt used by the device-tree extraction fixup. -->
+  <project path="packages/apps/NTGallery"
+           name="packages_apps_NTGallery"
+           remote="n3al"
+           revision="main" />
 </manifest>
