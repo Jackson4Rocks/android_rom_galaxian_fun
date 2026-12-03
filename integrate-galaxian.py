@@ -25,6 +25,7 @@ def main() -> None:
     root = Path(sys.argv[1]).resolve()
     device = root / "device/nothing/Galaxian"
     android_products = device / "AndroidProducts.mk"
+    product_mk = device / "lineage_Galaxian.mk"
     device_mk = device / "device.mk"
     board_config = device / "BoardConfig.mk"
     product_prop = device / "product.prop"
@@ -32,7 +33,7 @@ def main() -> None:
     camera = root / "packages/apps/NTCamera"
     gallery = root / "packages/apps/NTGallery"
 
-    for path in (android_products, device_mk, board_config, product_prop, extract_files,
+    for path in (android_products, product_mk, device_mk, board_config, product_prop, extract_files,
                  camera / "NTCamera.mk", camera / "ntcam_extract.py",
                  camera / "nt-fwk/Android.bp", gallery / "NTGallery.apk"):
         require(path.is_file(), f"required source file missing: {path}")
@@ -88,6 +89,19 @@ def main() -> None:
         require(lunch_user in products, "Lunaris user lunch choice is missing")
         require(lunch_userdebug in products, "Lunaris userdebug lunch choice is missing")
     android_products.write_text(products)
+
+    # Lunaris 3.13 / Android 16 GMS build.
+    gms_line = "WITH_GMS := true"
+    product_make = product_mk.read_text()
+    if gms_line not in product_make.splitlines():
+        product_anchor = "PRODUCT_MODEL := A001T"
+        product_make = replace_once(
+            product_make,
+            product_anchor,
+            product_anchor + "\\n\\n# Include Google Mobile Services\\n" + gms_line,
+            "Galaxian product model/GMS insertion point",
+        )
+    product_mk.write_text(product_make)
 
     # NTCamera policy and VINTF fragments must follow the MediaTek policy include.
     board = board_config.read_text()
@@ -219,6 +233,7 @@ def main() -> None:
         "extract-files.py syntax": True,
         "Lunaris user lunch target": lunch_user in android_products.read_text(),
         "Lunaris userdebug lunch target": lunch_userdebug in android_products.read_text(),
+        "Lunaris GMS build enabled": gms_line in product_mk.read_text().splitlines(),
     }
     for label, ok in checks.items():
         print(f"{'OK' if ok else 'FAIL'}  {label}")
