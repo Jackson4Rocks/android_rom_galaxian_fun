@@ -56,6 +56,13 @@ jobs:
             repo version
 
       - run:
+          name: Configure Git author identity
+          command: |
+            git config --global user.name "Jackson4Rocks"
+            git config --global user.email "leonsonyk@gmail.com"
+            git config --global --list
+
+      - run:
           name: Initialize Lunaris 16.2 manifest
           command: |
             set -eu
