@@ -27,7 +27,7 @@ REQUIRED_PATHS = (
 )
 REQUIRED_TOOLS = (
     "git", "curl", "python3", "make", "gcc", "g++", "zip", "unzip",
-    "bc", "bison", "flex", "rsync", "zstd", "java",
+    "bc", "bison", "flex", "rsync", "zstd",
 )
 
 
