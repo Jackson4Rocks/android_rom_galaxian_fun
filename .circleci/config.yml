@@ -28,6 +28,20 @@ jobs:
     steps:
       - checkout
       - run:
+          name: Install Android build host dependencies
+          command: |
+            set -eu
+            sudo apt-get update -qq
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+              bc bison build-essential curl flex g++-multilib git gnupg gperf \
+              lib32ncurses-dev lib32readline-dev lib32z1-dev libelf-dev \
+              liblz4-tool libncurses-dev libssl-dev libxml2-utils lzop \
+              pngcrush rsync schedtool squashfs-tools xsltproc zip \
+              zlib1g-dev zstd python-is-python3
+            sudo apt-get clean
+            sudo rm -rf /var/lib/apt/lists/*
+
+      - run:
           name: Check Android host tools
           command: |
             set -eu
@@ -149,25 +163,17 @@ jobs:
             done
 
       - run:
-          name: Sync Lunaris and Galaxian source projects
+          name: Full sync of Lunaris and Galaxian source projects
+          no_output_timeout: 60m
           command: |
             set -eu
             export PATH="$HOME/bin:$PATH"
             cd "$HOME/lunaris-source"
 
-            # Avoid Git LFS smudge failures during repo's work-tree checkout.
-            # Hydrate the vendor objects explicitly after all projects are checked out.
+            # Sync every project in the Lunaris manifest, not only the device subset.
+            # The runner is quota-limited to four CPU cores.
             export GIT_LFS_SKIP_SMUDGE=1
-            repo sync -c -j2 --no-clone-bundle --no-tags \
-              build/blueprint \
-              device/nothing/Galaxian \
-              device/nothing/Galaxian-kernel \
-              vendor/nothing/Galaxian \
-              vendor/lineage \
-              device/mediatek/sepolicy_vndr \
-              hardware/mediatek \
-              packages/apps/NTCamera \
-              packages/apps/NTGallery
+            repo sync -c -j4 --no-clone-bundle --no-tags
 
             unset GIT_LFS_SKIP_SMUDGE
             echo "===== HYDRATE VENDOR GIT LFS OBJECTS ====="
@@ -232,11 +238,56 @@ jobs:
             done
 
       - run:
+          name: Build Lunaris ROM for Galaxian
+          no_output_timeout: 60m
+          command: |
+            set -euo pipefail
+            export PATH="$HOME/bin:$PATH"
+            cd "$HOME/lunaris-source"
+
+            echo "===== GALAXIAN ROM BUILD ====="
+            echo "Target: lineage_Galaxian-bp4a-user"
+            echo "Maintainer: Jackson4Rocks"
+            echo "Maintainer property: ro.lunaris.maintainer=Jackson4Rocks"
+
+            # Respect the runner's real cgroup CPU quota instead of nproc's
+            # larger host-visible CPU count.
+            build_jobs=4
+            if [ -r /sys/fs/cgroup/cpu.max ]; then
+              read -r quota period < /sys/fs/cgroup/cpu.max
+              if [ "$quota" != "max" ] && [ "$period" -gt 0 ]; then
+                build_jobs=$(( (quota + period - 1) / period ))
+              fi
+            fi
+            if [ "$build_jobs" -lt 1 ]; then build_jobs=1; fi
+            echo "Using $build_jobs build jobs."
+
+            ulimit -n 65536 || true
+            source build/envsetup.sh
+            lunch lineage_Galaxian-bp4a-user
+            m -j"$build_jobs" bacon
+
+            echo "===== CHECK ROM OUTPUT ====="
+            output_dir="out/target/product/Galaxian"
+            test -d "$output_dir"
+            mkdir -p /tmp/galaxian-rom-artifacts
+            find "$output_dir" -maxdepth 1 -type f -name '*.zip' -exec cp -v {} /tmp/galaxian-rom-artifacts/ \;
+            if [ -z "$(find /tmp/galaxian-rom-artifacts -maxdepth 1 -type f -name '*.zip' -print -quit)" ]; then
+              echo "Build returned without a flashable ROM ZIP."
+              exit 1
+            fi
+            ls -lh /tmp/galaxian-rom-artifacts
+
+      - store_artifacts:
+          path: /tmp/galaxian-rom-artifacts
+          destination: galaxian-rom
+
+      - run:
           name: Report synced source sizes
           command: |
             set -eu
             cd "$HOME/lunaris-source"
-            du -sh .repo build/blueprint device/nothing/Galaxian device/nothing/Galaxian-kernel vendor/nothing/Galaxian vendor/lineage device/mediatek/sepolicy_vndr hardware/mediatek packages/apps/NTCamera packages/apps/NTGallery
+            du -sh .repo out/target/product/Galaxian device/nothing/Galaxian device/nothing/Galaxian-kernel vendor/nothing/Galaxian vendor/lineage device/mediatek/sepolicy_vndr hardware/mediatek packages/apps/NTCamera packages/apps/NTGallery
             echo "===== REMAINING DISK ====="
             df -hT /
 
