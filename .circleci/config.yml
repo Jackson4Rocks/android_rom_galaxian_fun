@@ -255,8 +255,16 @@ jobs:
 
             # Point the Gallery blob fixup at the dedicated NTGallery prebuilt repo.
             extract = extract_files.read_text()
-            old_gallery = "ctx.module_dir, 'blob-patches/ntgallery/NTGallery.apk'"
-            new_gallery = "ctx.module_dir, '../../../packages/apps/NTGallery/NTGallery.apk'"
+            old_gallery = (
+                "prebuilt = os.path.join(\\n"
+                "        ctx.module_dir, 'blob-patches/ntgallery/NTGallery.apk'\\n"
+                "    )"
+            )
+            new_gallery = (
+                "prebuilt = os.path.abspath(os.path.join(\\n"
+                "        ctx.module_dir, '../../../packages/apps/NTGallery/NTGallery.apk'\\n"
+                "    ))"
+            )
             if old_gallery not in extract and new_gallery not in extract:
                 raise SystemExit("Could not locate NTGallery prebuilt path in extract-files.py")
             extract = extract.replace(old_gallery, new_gallery)
