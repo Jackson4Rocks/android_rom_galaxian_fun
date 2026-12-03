@@ -1,24 +1,23 @@
 version: 2.1
 
 jobs:
-  capacity-probe-xlarge:
+  capacity-probe-default:
     docker:
       - image: cimg/base:stable
-    resource_class: xlarge
     steps:
       - run:
-          name: Measure xlarge resource allocation
+          name: Measure default runner allocation
           command: |
             set -eu
-            echo "===== X86 XLARGE RESOURCE PROBE ====="
+            echo "===== DEFAULT X86 RUNNER RESOURCE PROBE ====="
             uname -m
-            printf "Online logical CPUs: "
+            printf "Online logical CPUs visible: "
             getconf _NPROCESSORS_ONLN
-            printf "CPU quota: "
+            printf "CPU quota (quota period): "
             cat /sys/fs/cgroup/cpu.max 2>/dev/null || true
             echo "Memory:"
             awk '/MemTotal:|MemAvailable:/ {print}' /proc/meminfo
-            printf "Cgroup memory limit: "
+            printf "Cgroup memory limit (bytes): "
             cat /sys/fs/cgroup/memory.max 2>/dev/null || true
             echo "Disk:"
             df -hT /
@@ -34,9 +33,9 @@ jobs:
             set -eu
             for tool in git curl python3 tar gzip make gcc g++ zip unzip bc bison flex rsync zstd; do
               if command -v "$tool" >/dev/null 2>&1; then
-                printf "OK      %s: %s\n" "$tool" "$(command -v "$tool")"
+                printf "OK      %s: %s\\n" "$tool" "$(command -v "$tool")"
               else
-                printf "MISSING %s\n" "$tool"
+                printf "MISSING %s\\n" "$tool"
               fi
             done
 
@@ -81,7 +80,7 @@ jobs:
             fi
 
       - run:
-          name: Sync one small manifest project only
+          name: Sync one manifest project only
           command: |
             set -eu
             export PATH="$HOME/bin:$PATH"
@@ -97,5 +96,5 @@ jobs:
 workflows:
   preflight:
     jobs:
-      - capacity-probe-xlarge
+      - capacity-probe-default
       - lunaris-manifest-preflight
