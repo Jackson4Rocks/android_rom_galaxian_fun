@@ -24,6 +24,7 @@ def main() -> None:
     require(len(sys.argv) == 2, "usage: integrate-galaxian.py <android-source-root>")
     root = Path(sys.argv[1]).resolve()
     device = root / "device/nothing/Galaxian"
+    android_products = device / "AndroidProducts.mk"
     device_mk = device / "device.mk"
     board_config = device / "BoardConfig.mk"
     product_prop = device / "product.prop"
@@ -31,7 +32,7 @@ def main() -> None:
     camera = root / "packages/apps/NTCamera"
     gallery = root / "packages/apps/NTGallery"
 
-    for path in (device_mk, board_config, product_prop, extract_files,
+    for path in (android_products, device_mk, board_config, product_prop, extract_files,
                  camera / "NTCamera.mk", camera / "ntcam_extract.py",
                  camera / "nt-fwk/Android.bp", gallery / "NTGallery.apk"):
         require(path.is_file(), f"required source file missing: {path}")
@@ -67,6 +68,26 @@ def main() -> None:
         "legacy APU permission copy rule remains",
     )
     device_mk.write_text(text)
+
+    # Publish the Lunaris 16.2 product choices using the release-config suffix
+    # documented by Lunaris: lineage_<codename>-bp4a-user.
+    lunch_user = "lineage_Galaxian-bp4a-user"
+    lunch_userdebug = "lineage_Galaxian-bp4a-userdebug"
+    products = android_products.read_text()
+    require(
+        "$(LOCAL_DIR)/lineage_Galaxian.mk" in products,
+        "AndroidProducts.mk does not register lineage_Galaxian.mk",
+    )
+    if "COMMON_LUNCH_CHOICES" not in products:
+        products = products.rstrip() + (
+            "\n\nCOMMON_LUNCH_CHOICES := \\\n"
+            f"    {lunch_user} \\\n"
+            f"    {lunch_userdebug}\n"
+        )
+    else:
+        require(lunch_user in products, "Lunaris user lunch choice is missing")
+        require(lunch_userdebug in products, "Lunaris userdebug lunch choice is missing")
+    android_products.write_text(products)
 
     # NTCamera policy and VINTF fragments must follow the MediaTek policy include.
     board = board_config.read_text()
@@ -196,6 +217,8 @@ def main() -> None:
         "duplicate nt-fwk module disabled": not duplicates[0].exists(),
         "duplicate APU module disabled": not duplicates[1].exists(),
         "extract-files.py syntax": True,
+        "Lunaris user lunch target": lunch_user in android_products.read_text(),
+        "Lunaris userdebug lunch target": lunch_userdebug in android_products.read_text(),
     }
     for label, ok in checks.items():
         print(f"{'OK' if ok else 'FAIL'}  {label}")
