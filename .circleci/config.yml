@@ -154,6 +154,9 @@ jobs:
             export PATH="$HOME/bin:$PATH"
             cd "$HOME/lunaris-source"
 
+            # Avoid Git LFS smudge failures during repo's work-tree checkout.
+            # Hydrate the vendor objects explicitly after all projects are checked out.
+            export GIT_LFS_SKIP_SMUDGE=1
             repo sync -c -j2 --no-clone-bundle --no-tags \
               build/blueprint \
               device/nothing/Galaxian \
@@ -163,6 +166,12 @@ jobs:
               hardware/mediatek \
               packages/apps/NTCamera \
               packages/apps/NTGallery
+
+            unset GIT_LFS_SKIP_SMUDGE
+            echo "===== HYDRATE VENDOR GIT LFS OBJECTS ====="
+            cd vendor/nothing/Galaxian
+            git lfs pull
+            cd "$HOME/lunaris-source"
 
             echo "===== CHECK DEVICE PRODUCT FILES ====="
             test -f device/nothing/Galaxian/BoardConfig.mk
