@@ -136,9 +136,7 @@ jobs:
               device/nothing/Galaxian-kernel \
               vendor/nothing/Galaxian \
               device/mediatek/sepolicy_vndr \
-              hardware/mediatek \
-              hardware/dolby \
-              patches; do
+              hardware/mediatek; do
               if grep -Fxq "$project_path" "$HOME/lunaris-projects.txt"; then
                 echo "OK $project_path"
               else
@@ -160,9 +158,7 @@ jobs:
               device/nothing/Galaxian-kernel \
               vendor/nothing/Galaxian \
               device/mediatek/sepolicy_vndr \
-              hardware/mediatek \
-              hardware/dolby \
-              patches
+              hardware/mediatek
 
             echo "===== CHECK DEVICE PRODUCT FILES ====="
             test -f device/nothing/Galaxian/BoardConfig.mk
@@ -171,8 +167,13 @@ jobs:
             test -f vendor/nothing/Galaxian/BoardConfigVendor.mk
             test -f device/mediatek/sepolicy_vndr/SEPolicy.mk
             test -f hardware/mediatek/frameworks/mediatek-frameworks.mk
-            test -f hardware/dolby/dolby.mk
-            test -f patches/apply.py
+
+            echo "===== DEVICE TREE OPTIONAL INTEGRATION CHECK ====="
+            if [ -f vendor/sony/dolby/setup.mk ]; then
+              echo "Found vendor/sony/dolby/setup.mk"
+            else
+              echo "NOTICE: device.mk references vendor/sony/dolby/setup.mk, but it is not supplied by the five verified Nothing-Phone-3a-Lite projects."
+            fi
 
             echo "===== VENDOR LFS OBJECT CHECK ====="
             cd vendor/nothing/Galaxian
@@ -188,7 +189,7 @@ jobs:
             echo "===== SYNCED PROJECT SIZES ====="
             du -sh .repo build/blueprint device/nothing/Galaxian \
               device/nothing/Galaxian-kernel vendor/nothing/Galaxian \
-              device/mediatek/sepolicy_vndr hardware/mediatek hardware/dolby patches
+              device/mediatek/sepolicy_vndr hardware/mediatek
             echo "===== REMAINING DISK ====="
             df -hT /
 
