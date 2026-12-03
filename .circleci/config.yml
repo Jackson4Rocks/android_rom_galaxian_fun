@@ -7,10 +7,38 @@ jobs:
     steps:
       - checkout
       - run:
-          name: Verify starter pipeline
+          name: Inspect CircleCI runner resources
           command: |
+            set -eu
+
+            echo "===== SYSTEM ====="
+            uname -a
+            echo
+            echo "===== CPU ====="
+            printf "Online logical CPUs: "
+            getconf _NPROCESSORS_ONLN
+            if [ -r /sys/fs/cgroup/cpu.max ]; then
+              printf "Cgroup CPU quota (quota period): "
+              cat /sys/fs/cgroup/cpu.max
+            fi
+            echo
+            echo "===== MEMORY ====="
+            awk '/MemTotal:|MemAvailable:/ {print}' /proc/meminfo
+            if [ -r /sys/fs/cgroup/memory.max ]; then
+              printf "Cgroup memory limit (bytes): "
+              cat /sys/fs/cgroup/memory.max
+            elif [ -r /sys/fs/cgroup/memory/memory.limit_in_bytes ]; then
+              printf "Cgroup memory limit (bytes): "
+              cat /sys/fs/cgroup/memory/memory.limit_in_bytes
+            fi
+            echo
+            echo "===== DISK ====="
+            df -hT /
+            df -hT "$PWD"
+            echo
+            echo "===== PIPELINE ====="
             echo "LunarisAOSP Galaxian"
-            echo "CircleCI starter pipeline passed."
+            echo "CircleCI resource probe completed."
 
 workflows:
   main:
