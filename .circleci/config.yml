@@ -170,7 +170,17 @@ jobs:
             unset GIT_LFS_SKIP_SMUDGE
             echo "===== HYDRATE VENDOR GIT LFS OBJECTS ====="
             cd vendor/nothing/Galaxian
-            git lfs pull
+            endpoint="https://github.com/Nothing-Phone-3a-Lite/proprietary_vendor_nothing_Galaxian.git/info/lfs"
+
+            # This repository is public. CircleCI checkout credentials may be
+            # scoped to the ROM repo, so force the vendor LFS read to be anonymous.
+            git config --local --unset-all "lfs.$endpoint.access" || true
+            git config --global --unset-all "lfs.$endpoint.access" || true
+            GIT_TERMINAL_PROMPT=0 git \
+              -c credential.helper= \
+              -c http.extraheader= \
+              -c http.https://github.com/.extraheader= \
+              lfs pull
             cd "$HOME/lunaris-source"
 
             echo "===== CHECK DEVICE PRODUCT FILES ====="
