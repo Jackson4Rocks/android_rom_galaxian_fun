@@ -171,51 +171,11 @@ jobs:
             echo "===== HYDRATE VENDOR GIT LFS OBJECTS ====="
             cd vendor/nothing/Galaxian
 
-            # repo names this Git remote after the manifest remote (n3al),
-            # not necessarily "origin". Discover the configured name first.
-            remote_name="$(git remote | sed -n '1p')"
-            if [ -z "$remote_name" ]; then
-              echo "No Git remote found in vendor project:"
-              git config --local --get-regexp '^remote\\.' || true
-              exit 1
-            fi
-            echo "Using Git remote: $remote_name"
-
-            # Force Git LFS to negotiate its temporary HTTPS authorization via
-            # GitHub SSH. The LFS data transfer itself still uses HTTPS.
-            git remote set-url "$remote_name" git@github.com:Nothing-Phone-3a-Lite/proprietary_vendor_nothing_Galaxian.git
-
-            echo "===== VERIFY GITHUB SSH IDENTITY ====="
-            ssh_text="$(ssh -o BatchMode=yes -T git@github.com 2>&1 || true)"
-            if ! printf '%s\\n' "$ssh_text" | grep -q "successfully authenticated"; then
-              echo "GitHub SSH authentication did not succeed:"
-              printf '%s\\n' "$ssh_text"
-              echo "Check CircleCI Project Settings > SSH Keys > User Key."
-              exit 1
-            fi
-            echo "OK: GitHub accepted the configured SSH identity."
-            printf '%s\\n' "$ssh_text" | sed -n 's/.*Hi \\([^!]*\\)!.*/GitHub SSH identity: \\1/p' || true
-
-            echo "===== VERIFY GITHUB LFS AUTH HANDSHAKE ====="
-            auth_json="$(ssh -o BatchMode=yes git@github.com git-lfs-authenticate Nothing-Phone-3a-Lite/proprietary_vendor_nothing_Galaxian.git download)"
-            printf '%s' "$auth_json" | python3 -c 'import json,sys; d=json.load(sys.stdin); h=d.get("header",{}); ok=any(k.lower()=="authorization" and bool(v) for k,v in h.items()); print("OK: GitHub issued temporary LFS authorization (token hidden)." if ok else "ERROR: GitHub did not issue an LFS Authorization header."); sys.exit(0 if ok else 1)'
-
-            echo "===== EFFECTIVE GIT LFS ENDPOINT ====="
-            git lfs env | grep '^Endpoint' || true
-
-            echo "===== DIRECT GITHUB LFS AUTH TEST ====="
-            lfs_test_log="$HOME/lfs-auth-test.log"
-            python3 "$CIRCLE_WORKING_DIRECTORY/verify-github-lfs.py" | tee "$lfs_test_log"
-
-            echo "===== DOWNLOAD VENDOR LFS OBJECTS ====="
-            if grep -q "ANONYMOUS_BATCH_OK" "$lfs_test_log"; then
-              echo "Using a clean unauthenticated HTTPS request for public LFS objects."
-              git remote set-url "$remote_name" https://github.com/Nothing-Phone-3a-Lite/proprietary_vendor_nothing_Galaxian.git
-              git -c credential.helper= -c http.extraheader= lfs pull "$remote_name"
-            else
-              echo "Using SSH-negotiated LFS authentication."
-              git lfs pull "$remote_name"
-            fi
+            # The anonymous GitHub LFS batch API returned a valid download
+            # action, but `git lfs pull` rejected it in this checkout.
+            # Hydrate via the same public API and verify every object before
+            # placing it in the standard Git LFS object cache.
+            python3 "$CIRCLE_WORKING_DIRECTORY/hydrate-public-lfs.py"
             cd "$HOME/lunaris-source"
 
             echo "===== CHECK DEVICE PRODUCT FILES ====="
