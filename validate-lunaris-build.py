@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the Lunaris/Galaxian lunch target and gate a full build by capacity."""
+"""Validate the complete Lunaris/Galaxian source tree before compiling."""
 from __future__ import annotations
 
 import os
@@ -9,8 +9,8 @@ import sys
 from pathlib import Path
 
 TARGET = "lineage_Galaxian-bp4a-user"
-MIN_RAM_BYTES = 64 * 1024**3
-MIN_FREE_DISK_BYTES = 400 * 1024**3
+RECOMMENDED_RAM_BYTES = 64 * 1024**3
+RECOMMENDED_FREE_DISK_BYTES = 400 * 1024**3
 REQUIRED_PATHS = (
     "build/envsetup.sh",
     "build/soong/soong_ui.bash",
@@ -20,13 +20,14 @@ REQUIRED_PATHS = (
     "system/core",
     "vendor/lineage/config/common_full_phone.mk",
     "vendor/lineage/config/common_mobile_full.mk",
+    "vendor/nothing/Galaxian/Galaxian-vendor.mk",
     "device/nothing/Galaxian/AndroidProducts.mk",
     "device/nothing/Galaxian/lineage_Galaxian.mk",
-    "vendor/nothing/Galaxian/Galaxian-vendor.mk",
+    "device/nothing/Galaxian/product.prop",
 )
 REQUIRED_TOOLS = (
     "git", "curl", "python3", "make", "gcc", "g++", "zip", "unzip",
-    "bc", "bison", "flex", "rsync", "zstd",
+    "bc", "bison", "flex", "rsync", "zstd", "java",
 )
 
 
@@ -101,12 +102,14 @@ def main() -> int:
 
     products_file = root / "device/nothing/Galaxian/AndroidProducts.mk"
     product_file = root / "device/nothing/Galaxian/lineage_Galaxian.mk"
-    if not products_file.is_file() or not product_file.is_file():
-        print("ERROR: Galaxian product makefiles are missing.")
+    prop_file = root / "device/nothing/Galaxian/product.prop"
+    if not products_file.is_file() or not product_file.is_file() or not prop_file.is_file():
+        print("ERROR: Galaxian product makefiles or product properties are missing.")
         return 1
 
     products_text = products_file.read_text()
     product_text = product_file.read_text()
+    prop_text = prop_file.read_text().splitlines()
     static_checks = {
         "AndroidProducts.mk registers lineage_Galaxian.mk":
             "$(LOCAL_DIR)/lineage_Galaxian.mk" in products_text,
@@ -116,6 +119,8 @@ def main() -> int:
             "PRODUCT_NAME := lineage_Galaxian" in product_text,
         "device codename matches target":
             "PRODUCT_DEVICE := Galaxian" in product_text,
+        "maintainer property is exact":
+            "ro.lunaris.maintainer=Jackson4Rocks" in prop_text,
     }
     for label, ok in static_checks.items():
         print(f"{'OK' if ok else 'FAIL'}: {label}")
@@ -125,17 +130,17 @@ def main() -> int:
     ram = memory_limit_bytes()
     disk_free = shutil.disk_usage(root).free
     cpus = cpu_limit()
-    print("===== CIRCLECI BUILD CAPACITY =====")
-    print(f"RAM limit: {ram / 1024**3:.1f} GiB (AOSP documented minimum: 64 GiB)")
-    print(f"Free disk: {disk_free / 1024**3:.1f} GiB (AOSP documented minimum: 400 GiB)")
+    print("===== AVAILABLE CIRCLECI BUILD CAPACITY =====")
+    print(f"RAM limit: {ram / 1024**3:.1f} GiB (recommended AOSP baseline: 64 GiB)")
+    print(f"Free disk: {disk_free / 1024**3:.1f} GiB (recommended AOSP baseline: 400 GiB)")
     print(f"CPU quota: {cpus:.2f} cores")
+    if ram < RECOMMENDED_RAM_BYTES:
+        print("WARNING: RAM is below the recommended baseline; the kernel may OOM-kill compilation.")
+    if disk_free < RECOMMENDED_FREE_DISK_BYTES:
+        print("WARNING: Free disk is below the recommended baseline; sync/build may run out of space.")
+    print("Resource warnings will NOT cancel the build.")
 
     blockers: list[str] = []
-    if ram < MIN_RAM_BYTES:
-        blockers.append("RAM is below 64 GiB")
-    if disk_free < MIN_FREE_DISK_BYTES:
-        blockers.append("free disk is below 400 GiB")
-
     missing = [path for path in REQUIRED_PATHS if not (root / path).exists()]
     if missing:
         blockers.append("required Android build source paths are missing")
@@ -166,27 +171,15 @@ def main() -> int:
         print(f"REPO STATUS ERROR: {type(exc).__name__}")
 
     if blockers:
-        print("===== BUILD NOT STARTED =====")
+        print("===== BUILD CANNOT START: SOURCE/HOST CHECKS FAILED =====")
         for item in blockers:
             print(f"BLOCKED: {item}")
-        print(
-            "No compilation was launched. The current CircleCI job is a "
-            "source preflight; build only after the complete manifest and "
-            "documented host capacity are available."
-        )
-        return 0
+        return 1
 
-    print("===== BUILD GATE PASSED =====")
-    print(f"Launching Lunaris build: lunch {TARGET} && m bacon")
-    jobs = max(1, int(cpus))
-    command = (
-        "set -euo pipefail; "
-        "source build/envsetup.sh; "
-        f"lunch {TARGET}; "
-        f"m -j{jobs} bacon"
-    )
-    result = subprocess.run(["bash", "-lc", command], cwd=root)
-    return result.returncode
+    print("===== BUILD READINESS CHECKS PASSED =====")
+    print(f"Ready to run lunch {TARGET} && m bacon")
+    print("The next CircleCI step will launch the build using the runner's CPU quota.")
+    return 0
 
 
 if __name__ == "__main__":
