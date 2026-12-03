@@ -42,7 +42,7 @@ jobs:
             if git lfs version >/dev/null 2>&1; then
               echo "OK      git-lfs: $(git lfs version)"
             else
-              echo "MISSING git-lfs (manifest init will run without --git-lfs)"
+              echo "MISSING git-lfs (the next step installs a verified release)"
             fi
 
       - run:
@@ -177,7 +177,12 @@ jobs:
 
             echo "===== VENDOR LFS OBJECT CHECK ====="
             cd vendor/nothing/Galaxian
-            git lfs ls-files
+            lfs_listing="$(git lfs ls-files)"
+            printf '%s\\n' "$lfs_listing"
+            if printf '%s\\n' "$lfs_listing" | grep -q ' - '; then
+              echo "One or more Git LFS objects are still missing."
+              exit 1
+            fi
             while IFS= read -r path; do
               if [ -f "$path" ] && grep -q '^version https://git-lfs.github.com/spec/v1' "$path"; then
                 echo "Git LFS pointer was not hydrated: $path"
